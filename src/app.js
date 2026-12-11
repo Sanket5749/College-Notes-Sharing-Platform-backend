@@ -9,6 +9,7 @@ import authRoutes from './routes/authRoutes.js';
 import notesRoutes from './routes/notesRoutes.js';
 import subjectsRoutes from './routes/subjectsRoutes.js';
 import usersRoutes from './routes/usersRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 
 // Import error handling middlewares
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
@@ -82,6 +83,7 @@ const getApiInfo = (req, res) => {
       notes: '/api/notes',
       subjects: '/api/subjects',
       users: '/api/users',
+      ai: '/api/ai',
       health: '/api/health',
     },
     clientUrl: process.env.CLIENT_URL || 'https://edunotesrcpit.vercel.app',
@@ -100,6 +102,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/notes', notesRoutes);
 app.use('/api/subjects', subjectsRoutes);
 app.use('/api/users', usersRoutes);
+app.use('/api/ai', aiRoutes);
 
 // -----------------------------------------------------------------------------
 // Error Handling Middlewares (Must be registered last)
