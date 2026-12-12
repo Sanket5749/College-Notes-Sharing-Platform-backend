@@ -1,6 +1,7 @@
 import express from 'express';
 import { register, login, getMe } from '../controllers/authController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
+import { collegeIdUpload } from '../middleware/collegeIdUpload.js';
 
 const router = express.Router();
 
@@ -9,7 +10,7 @@ const router = express.Router();
  * @desc    Register a new user
  * @access  Public
  */
-router.post('/register', register);
+router.post('/register', collegeIdUpload, register);
 
 /**
  * @route   POST /api/auth/login

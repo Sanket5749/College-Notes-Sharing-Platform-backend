@@ -39,7 +39,8 @@ The **College Notes Sharing Platform Backend** allows college students and facul
 
 ## ✨ Key Features
 
-- 🔐 **Secure Authentication**: User registration and login using industry-standard `bcrypt` password hashing and JSON Web Tokens (JWT) based on 9-digit PRN.
+- 🔐 **Authentication**: Registration and login use `bcrypt`, JWTs, and server-side Tesseract OCR to check an R. C. Patel Institute of Technology ID image and matching 9-digit PRN.
+- 🤖 **Study AI**: Uses OpenRouter models marked `:free` only. Users provide their own OpenRouter API key, and free-model availability and rate limits are controlled by OpenRouter.
 - 🛡️ **Role-Based Authorization (RBAC)**: Fine-grained permissions differentiating between standard `student` users and `admin` moderators.
 - 📁 **Cloudinary PDF Storage**: Direct streaming of PDF uploads into Cloudinary with organized folder hierarchies (`college_notes/semester-N/`).
 - 🔗 **Direct & Friendly Downloads**: Generates attachment-ready URLs from Cloudinary forcing browser downloads with the proper file name.
@@ -61,6 +62,7 @@ The **College Notes Sharing Platform Backend** allows college students and facul
 | **Security** | [bcrypt](https://www.npmjs.com/package/bcrypt) | Blowfish-based adaptive one-way password hashing |
 | **Auth Tokens** | [jsonwebtoken](https://www.npmjs.com/package/jsonwebtoken) | Cryptographic signature verification for stateless auth |
 | **File Uploads** | [Multer](https://www.npmjs.com/package/multer) | In-memory multipart/form-data handler |
+| **ID OCR** | [Tesseract.js](https://www.npmjs.com/package/tesseract.js) | Reads institute and PRN text from the captured college ID |
 | **CORS** | [cors](https://www.npmjs.com/package/cors) | Configurable Cross-Origin Resource Sharing |
 | **Environment**| [dotenv](https://www.npmjs.com/package/dotenv) | Zero-dependency environment variable loader |
 
@@ -167,3 +169,5 @@ npm run dev
 ```bash
 npm start
 ```
+
+Registration requires a JPEG or PNG image captured from the college ID camera. Tesseract.js reads the institute name and PRN on the server; the image is processed in memory and is not saved. Sign-in requires only the registered PRN and password. English OCR data is fetched by Tesseract.js when first needed. OCR checks visible text only and does not prove that an ID is genuine or that the camera image is live.

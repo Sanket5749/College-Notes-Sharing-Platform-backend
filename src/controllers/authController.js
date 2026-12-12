@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import { User } from '../models/User.js';
 import { Note } from '../models/Note.js';
 import { generateToken } from '../utils/generateToken.js';
+import { verifyCollegeId } from '../utils/verifyCollegeId.js';
 
 // Regex for strictly 9-digit PRN validation
 const PRN_REGEX = /^\d{9}$/;
@@ -55,6 +56,21 @@ export const register = async (req, res, next) => {
       return res.status(409).json({
         success: false,
         message: 'An account with this 9-digit PRN already exists.',
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Capture your R. C. Patel Institute of Technology college ID to register.',
+      });
+    }
+
+    const collegeIdCheck = await verifyCollegeId(req.file.buffer, sanitizedPrn);
+    if (!collegeIdCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: collegeIdCheck.message,
       });
     }
 

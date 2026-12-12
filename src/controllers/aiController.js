@@ -1,30 +1,13 @@
 const PROVIDERS = {
-  groq: {
-    modelsUrl: 'https://api.groq.com/openai/v1/models',
-    chatUrl: 'https://api.groq.com/openai/v1/chat/completions',
-    auth: 'bearer',
-  },
-  openai: {
-    modelsUrl: 'https://api.openai.com/v1/models',
-    chatUrl: 'https://api.openai.com/v1/chat/completions',
-    auth: 'bearer',
-  },
   openrouter: {
     modelsUrl: 'https://openrouter.ai/api/v1/models',
     chatUrl: 'https://openrouter.ai/api/v1/chat/completions',
     auth: 'bearer',
   },
-  gemini: {
-    modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
-    chatUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
-    auth: 'query',
-  },
 };
 
 const SYSTEM_PROMPT =
   'You are EduNotes AI, a study tutor for engineering students. Explain concepts clearly, use short examples, and help with exam prep. Prefer structured answers with headings and bullet points. If a question is outside academics, still answer helpfully and briefly.';
-
-const OPENAI_SKIP = /tts|whisper|dall-e|embedding|moderation|realtime|audio|transcribe|image|sora|codex|davinci|babbage|ada|canary/i;
 
 const fetchJson = async (url, options = {}, timeoutMs = 25000) => {
   const controller = new AbortController();
@@ -66,38 +49,20 @@ const authHeaders = (provider, apiKey) => {
   return headers;
 };
 
-const normalizeOpenAiModels = (data, providerId) => {
+const normalizeFreeModels = (data) => {
   const list = Array.isArray(data?.data) ? data.data : [];
   return list
-    .map((item) => item.id)
-    .filter(Boolean)
-    .filter((id) => {
-      if (providerId === 'openai') {
-        return /gpt|o[1-9]|chatgpt/i.test(id) && !OPENAI_SKIP.test(id);
-      }
-      if (providerId === 'groq') {
-        return !/whisper|tts|guard/i.test(id);
-      }
-      return true;
-    })
-    .sort((a, b) => a.localeCompare(b))
-    .map((id) => ({ id, name: id }));
-};
-
-const normalizeGeminiModels = (data) => {
-  const list = Array.isArray(data?.models) ? data.models : [];
-  return list
-    .filter((model) => Array.isArray(model.supportedGenerationMethods)
-      ? model.supportedGenerationMethods.includes('generateContent')
-      : true)
-    .map((model) => {
-      const id = String(model.name || '').replace(/^models\//, '');
-      return {
-        id,
-        name: model.displayName || id,
-      };
-    })
-    .filter((model) => model.id && !/embedding|aqa|imagen|veo/i.test(model.id));
+    .filter(
+      (item) =>
+        typeof item?.id === 'string' &&
+        item.id.endsWith(':free') &&
+        Number(item.pricing?.prompt) === 0 &&
+        Number(item.pricing?.completion) === 0 &&
+        Array.isArray(item.endpoints) &&
+        item.endpoints.includes('/api/v1/chat/completions')
+    )
+    .map((item) => ({ id: item.id, name: item.name || item.id }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 };
 
 export const listModels = async (req, res, next) => {
@@ -109,7 +74,7 @@ export const listModels = async (req, res, next) => {
     if (!provider) {
       return res.status(400).json({
         success: false,
-        message: 'Choose a valid provider: Groq, OpenAI, Gemini, or OpenRouter.',
+        message: 'Study AI only supports OpenRouter free models.',
       });
     }
 
@@ -120,23 +85,16 @@ export const listModels = async (req, res, next) => {
       });
     }
 
-    let models = [];
-
-    if (providerId === 'gemini') {
-      const data = await fetchJson(`${provider.modelsUrl}?key=${encodeURIComponent(apiKey)}`);
-      models = normalizeGeminiModels(data);
-    } else {
-      const data = await fetchJson(provider.modelsUrl, {
-        method: 'GET',
-        headers: authHeaders(provider, apiKey),
-      });
-      models = normalizeOpenAiModels(data, providerId);
-    }
+    const data = await fetchJson(provider.modelsUrl, {
+      method: 'GET',
+      headers: authHeaders(provider, apiKey),
+    });
+    const models = normalizeFreeModels(data);
 
     if (!models.length) {
       return res.status(400).json({
         success: false,
-        message: 'No chat models were returned for this key. Check the key and provider.',
+        message: 'No OpenRouter free chat models are currently available. Try again later.',
       });
     }
 
@@ -149,14 +107,6 @@ export const listModels = async (req, res, next) => {
   }
 };
 
-const toGeminiContents = (messages) =>
-  messages
-    .filter((message) => message.role !== 'system')
-    .map((message) => ({
-      role: message.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: String(message.content || '') }],
-    }));
-
 export const chat = async (req, res, next) => {
   try {
     const providerId = String(req.body?.provider || '').toLowerCase();
@@ -168,7 +118,7 @@ export const chat = async (req, res, next) => {
     if (!provider) {
       return res.status(400).json({
         success: false,
-        message: 'Choose a valid provider: Groq, OpenAI, Gemini, or OpenRouter.',
+        message: 'Study AI only supports OpenRouter free models.',
       });
     }
 
@@ -183,6 +133,13 @@ export const chat = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'Select a model from the list.',
+      });
+    }
+
+    if (!model.endsWith(':free')) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only OpenRouter models marked free can be used in Study AI.',
       });
     }
 
@@ -201,52 +158,25 @@ export const chat = async (req, res, next) => {
       });
     }
 
-    let reply = '';
-
-    if (providerId === 'gemini') {
-      const modelId = model.replace(/^models\//, '');
-      const data = await fetchJson(
-        `${provider.chatUrl}/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-            contents: toGeminiContents(cleanedMessages),
-          }),
-        }
-      );
-
-      reply =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((part) => part.text || '')
-          .join('')
-          .trim() || '';
-    } else {
-      const extraHeaders =
-        providerId === 'openrouter'
-          ? {
-              'HTTP-Referer': process.env.CLIENT_URL || 'https://edunotesrcpit.vercel.app',
-              'X-Title': 'EduNotes Study AI',
-            }
-          : {};
-
-      const data = await fetchJson(
-        provider.chatUrl,
-        {
-          method: 'POST',
-          headers: { ...authHeaders(provider, apiKey), ...extraHeaders },
-          body: JSON.stringify({
-            model,
-            temperature: 0.6,
-            messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...cleanedMessages],
-          }),
+    const data = await fetchJson(
+      provider.chatUrl,
+      {
+        method: 'POST',
+        headers: {
+          ...authHeaders(provider, apiKey),
+          'HTTP-Referer': process.env.CLIENT_URL || 'https://edunotesrcpit.vercel.app',
+          'X-Title': 'EduNotes Study AI',
         },
-        45000
-      );
+        body: JSON.stringify({
+          model,
+          temperature: 0.6,
+          messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...cleanedMessages],
+        }),
+      },
+      45000
+    );
 
-      reply = data?.choices?.[0]?.message?.content?.trim() || '';
-    }
+    const reply = data?.choices?.[0]?.message?.content?.trim() || '';
 
     if (!reply) {
       return res.status(502).json({

@@ -138,12 +138,24 @@ export const getCloudinaryDownloadUrl = (publicId, fileName = 'document.pdf', fa
   }
 
   try {
-    const cleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const cleanFileName = fileName
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/\.pdf$/i, '');
+    let assetVersion;
+    try {
+      const versionMatch = new URL(fallbackUrl).pathname.match(/\/v(\d+)\//);
+      assetVersion = versionMatch ? Number(versionMatch[1]) : undefined;
+    } catch {
+      assetVersion = undefined;
+    }
+
     // PDFs with resource_type:'auto' are stored as 'image' in Cloudinary.
     // sign_url generates a signed delivery URL that bypasses access restrictions.
     const downloadUrl = cloudinary.url(publicId, {
       flags: `attachment:${cleanFileName}`,
+      format: 'pdf',
       resource_type: 'image',
+      ...(assetVersion ? { version: assetVersion } : { force_version: false }),
       secure: true,
       sign_url: true,
     });
